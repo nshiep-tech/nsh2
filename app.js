@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { REGIONS } from './regions.js';
+import { createTalk } from './talk.js';
 import { MOVES, setPose, walk, breathe } from './motion.js';
 const $ = id => document.getElementById(id), canvas = $('c');
 let renderer;
@@ -15,14 +16,14 @@ const sun = new THREE.DirectionalLight('#fff4e4', 1.7); sun.position.set(1.8, 3,
 const rim = new THREE.DirectionalLight('#dff3ff', .9); rim.position.set(-2, 2, -2.5); scene.add(rim);
 
 // ---- phòng học, đơn vị mét
-const boardParts = [];
+const boardParts = [], stage = [];
 const mat = c => new THREE.MeshLambertMaterial({ color: c });
 const box = (w, h, d, c, x, y, z, parent = scene) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof c === 'string' ? mat(c) : c); m.position.set(x, y, z); parent.add(m); return m; };
 {
   const inside = c => new THREE.MeshLambertMaterial({ color: c, side: THREE.BackSide });
   const room = new THREE.Mesh(new THREE.BoxGeometry(8, 3.2, 8), ['#a9d3d6', '#a9d3d6', '#f4fafa', '#dba06b', '#bfe0e2', '#bfe0e2'].map(inside));
   room.position.set(0, 1.6 - .08, 0); scene.add(room);
-  const g = new THREE.CylinderGeometry(.62, .66, .08, 48), base = new THREE.Mesh(g, mat('#1c7c86')); base.position.y = -.04; scene.add(base);
+  const g = new THREE.CylinderGeometry(.62, .66, .08, 48), base = new THREE.Mesh(g, mat('#1c7c86')); base.position.y = -.04; scene.add(base); stage.push(base);
   const paint = (w, h, draw) => { const k = document.createElement('canvas'); k.width = w; k.height = h; draw(k.getContext('2d')); const t = new THREE.CanvasTexture(k); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.MeshBasicMaterial({ map: t }); };
   boardParts.push(box(3.4, 1.5, .05, '#a8623a', 0, 1.65, -3.96), box(3.26, 1.38, .05, '#0f4c5c', 0, 1.65, -3.95));
   for (const z of [-1.8, 1.2]) { box(.05, 1.3, 1.8, '#ffffff', -3.97, 1.6, z); box(.05, 1.14, .8, '#8fd3e8', -3.95, 1.6, z - .43); box(.05, 1.14, .8, '#8fd3e8', -3.95, 1.6, z + .43); }
@@ -33,7 +34,7 @@ const box = (w, h, d, c, x, y, z, parent = scene) => { const m = new THREE.Mesh(
   }
   // thước đo chiều cao, chia 10 cm
   const ruler = paint(128, 2048, x => { x.fillStyle = '#fff'; x.fillRect(0, 0, 128, 2048); x.fillStyle = '#12333c'; for (let i = 0; i <= 20; i++) { const y = 2048 - i * 2048 / 20.6; x.fillRect(0, y - 3, i % 5 ? 38 : 70, 6); if (i && i % 5 === 0) { x.font = '600 40px "Be Vietnam Pro",sans-serif'; x.fillText((i / 10).toFixed(1).replace('.', ','), 22, y + 50); } } });
-  for (const s of [1, -1]) { const r = new THREE.Mesh(new THREE.PlaneGeometry(.11, 2.06), ruler); r.position.set(-.5, 1.03, -.3 - (s < 0 ? .004 : 0)); if (s < 0) r.rotation.y = Math.PI; scene.add(r); }
+  for (const s of [1, -1]) { const r = new THREE.Mesh(new THREE.PlaneGeometry(.11, 2.06), ruler); r.position.set(-.5, 1.03, -.3 - (s < 0 ? .004 : 0)); if (s < 0) r.rotation.y = Math.PI; scene.add(r); stage.push(r); }
 }
 
 // ---- cơ thể. Mỗi lớp là một nhóm; hiện mới có lớp da.
@@ -42,19 +43,19 @@ const SKIN = new THREE.Color('#e3b193'), PICK = new THREE.Color('#1f9bd1'), GOOD
 let H = 1.655, kind = 'mri', body, faceReg, faceSide, names, picked = null, showMap = false, dirty = true;
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
 const tint = i => HOVER[i] ??= new THREE.Color().setHSL((i * .381966) % 1, .5, .62 + (i % 3) * .07);
-const eyeMat = new THREE.MeshStandardMaterial({ color: '#f7f4ee', roughness: .25 }), irisMat = new THREE.MeshStandardMaterial({ color: '#3b2a20', roughness: .2 }), skinMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide });
+const eyeMat = new THREE.MeshStandardMaterial({ color: '#f7f4ee', roughness: .25 }), irisMat = new THREE.MeshStandardMaterial({ color: '#3b2a20', roughness: .2 });
 // Đồ thể thao: 'cloth' là khoảng cách có dấu (mm) tới mép vải, nên mép luôn sắc nét
-const FABRIC = { value: new THREE.Color('#2f4a5c') };
-skinMat.onBeforeCompile = s => {
-  s.uniforms.uFabric = FABRIC;
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float cloth; varying float vCloth; varying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCloth = cloth; vRest = position;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFabric; varying float vCloth; varying vec3 vRest;')
+const makeSkin = (shirt = '#e9eef0', shorts = '#2f4a5c') => { const skinMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide }); skinMat.onBeforeCompile = s => {
+  s.uniforms.uFabric = { value: new THREE.Color(shorts) }; s.uniforms.uShirt = { value: new THREE.Color(shirt) };
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float cloth, shirt; varying float vCloth, vShirt; varying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCloth = cloth; vShirt = shirt; vRest = position;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFabric, uShirt; varying float vCloth, vShirt; varying vec3 vRest;')
     .replace('#include <color_fragment>', `float aa = max(fwidth(vCloth), .05), onCloth = smoothstep(-aa, aa, vCloth);
-      vec3 fab = uFabric * (1. - .35 * smoothstep(1.2 + aa, 1.2, abs(vCloth - 14.)) * step(aa, 6.)); fab = mix(vColor.rgb, fab, .25 + .75 * vColor.a);
+      float sa = max(fwidth(vShirt), .05), onShirt = smoothstep(-sa, sa, vShirt), hem = min(abs(vCloth - 14.), abs(vShirt - 14.));
+      vec3 fab = mix(uFabric * (1. - .4 * smoothstep(-7., 0., vShirt)), uShirt, onShirt) * (1. - .22 * smoothstep(1.2 + aa, 1.2, hem) * step(aa, 6.)); fab = mix(vColor.rgb, fab, .25 + .75 * vColor.a);
       vec3 skin = vColor.rgb * (1. - .3 * smoothstep(-5., 0., vCloth));
       diffuseColor.rgb *= mix(skin, fab, onCloth);`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .92, onCloth);');
-};
+}; return skinMat; };
 function makeEye() { const e = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), eyeMat), k = new THREE.Mesh(new THREE.SphereGeometry(1.02, 24, 12, 0, 7, 0, .4), irisMat); k.rotation.x = Math.PI / 2; e.add(k); return e; }
 const getJSON = async u => { const q = await fetch(u); if (!q.ok) throw Error(u + ' ' + q.status); return q.json(); };
 // Hình nam từ ảnh cộng hưởng từ, không chỉnh được
@@ -64,10 +65,10 @@ async function buildMRI() {
   for (let i = 0; i < n; i++) { // mm, z lên trên -> mét, y lên trên, mặt hướng +z
     pos[i * 3] = (p[i * 3] * S[0] + d.min[0]) / 1000; pos[i * 3 + 1] = p[i * 3 + 2] * S[2] / 1000; pos[i * 3 + 2] = -(p[i * 3 + 1] * S[1] + d.min[1] + 90) / 1000;
   }
-  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('cloth', new THREE.BufferAttribute(Float32Array.from(new Int8Array(bytes(d.cloth)), x => x / 2), 1)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals(); g = g.toNonIndexed();
+  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('cloth', new THREE.BufferAttribute(Float32Array.from(new Int8Array(bytes(d.cloth)), x => x / 2), 1)); g.setAttribute('shirt', new THREE.BufferAttribute(new Float32Array(n).fill(-60), 1)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals(); g = g.toNonIndexed();
   const P = g.attributes.position.array, side = new Int8Array(reg.length);
   for (let f = 0; f < reg.length; f++) side[f] = P[f * 9] + P[f * 9 + 3] + P[f * 9 + 6] > 0 ? 1 : -1;
-  const group = new THREE.Group(), mesh = new THREE.Mesh(g, skinMat); group.add(mesh);
+  const group = new THREE.Group(), mesh = new THREE.Mesh(g, makeSkin()); group.add(mesh);
   for (const x of [.0273, -.0286]) { const e = makeEye(); e.scale.setScalar(.0155); e.position.set(x, 1.5408, .0681); group.add(e); }
   return { group, mesh, reg, side, names: d.names, height: 1.655 };
 }
@@ -82,8 +83,8 @@ async function buildParam(sex) {
   for (let q = 0, o = 0; q < nq; q++) for (let j = 0; j < 4; j++) { const a = quad[q * 4 + j], b = nv + fe[q * 4 + j], c = nv + ne + q, e = nv + fe[q * 4 + (j + 3) % 4]; reg[q * 8 + j * 2] = reg[q * 8 + j * 2 + 1] = sub[q * 4 + j]; for (const v of [a, b, c, a, c, e]) order[o++] = v; }
   const pos = new Float32Array(order.length * 3), nor = new Float32Array(order.length * 3), g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  { const c = new Int8Array(bytes(d.cloth)), C = new Float32Array(N), out = new Float32Array(order.length); for (let v = 0; v < nv; v++) C[v] = c[v] / 2; for (let e = 0; e < ne; e++) C[nv + e] = (C[edge[e * 2]] + C[edge[e * 2 + 1]]) / 2; for (let q = 0; q < nq; q++) C[nv + ne + q] = (C[quad[q * 4]] + C[quad[q * 4 + 1]] + C[quad[q * 4 + 2]] + C[quad[q * 4 + 3]]) / 4; order.forEach((v, o) => out[o] = C[v]); g.setAttribute('cloth', new THREE.BufferAttribute(out, 1)); }
-  const group = new THREE.Group(), mesh = new THREE.SkinnedMesh(g, skinMat), eyes = [makeEye(), makeEye()];
+  for (const name of ['cloth', 'shirt']) { const c = new Int8Array(bytes(d[name])), C = new Float32Array(N), out = new Float32Array(order.length); for (let v = 0; v < nv; v++) C[v] = c[v] / 2; for (let e = 0; e < ne; e++) C[nv + e] = (C[edge[e * 2]] + C[edge[e * 2 + 1]]) / 2; for (let q = 0; q < nq; q++) C[nv + ne + q] = (C[quad[q * 4]] + C[quad[q * 4 + 1]] + C[quad[q * 4 + 2]] + C[quad[q * 4 + 3]]) / 4; order.forEach((v, o) => out[o] = C[v]); g.setAttribute(name, new THREE.BufferAttribute(out, 1)); }
+  const group = new THREE.Group(), mesh = new THREE.SkinnedMesh(g, makeSkin(...(sex === 'male' ? ['#2f7f86', '#2b3440'] : []))), eyes = [makeEye(), makeEye()];
   { const a = new Uint8Array(bytes(rig.idx)), w = new Uint8Array(bytes(rig.wt)), A = new Uint8Array(order.length * 4), W = new Uint8Array(order.length * 4); order.forEach((v, o) => { for (let k = 0; k < 4; k++) { A[o * 4 + k] = a[v * 4 + k]; W[o * 4 + k] = w[v * 4 + k]; } }); g.setAttribute('skinIndex', new THREE.BufferAttribute(A, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4, true)); var skin = { a, w }; }
   const bones = rig.joints.map(() => new THREE.Bone()), rest = bones.map(() => new THREE.Vector3()), JB = (nv + d.eye[0] + d.eye[1]) * 3, head = rig.joints.indexOf('head'); rig.parent.forEach((p, i) => (p < 0 ? group : bones[p]).add(bones[i]));
   mesh.frustumCulled = false; group.add(mesh); bones[head].add(...eyes); mesh.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4());
@@ -132,11 +133,13 @@ async function use(k) {
   try { models[k] ??= await (k === 'mri' ? buildMRI() : buildParam(k)); } catch (e) { console.error(e); if (wanted === k) card.replaceChildren(el('p', 'Không tải được mô hình. Anh chị kiểm tra mạng rồi chọn lại.')); return; }
   if (wanted !== k) return; const first = !model;
   if (model) layers.skin.remove(model.group); model = models[k]; kind = k; ({ mesh: body, reg: faceReg, side: faceSide, names, height: H } = model); layers.skin.add(model.group);
-  if (!body.geometry.attributes.color) body.geometry.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(faceReg.length * 12), 4, true));
+  colored(model);
   $('shape').hidden = $('move').hidden = k === 'mri'; if (move) rest(); if (!$('moves').hidden) $('move').click(); if (k === 'mri') $('panel').hidden = true; else syncPanel();
   picked = null; paintBody(); view('front', first); if (first) buildList(); if (ask) next(); else idle();
 }
 const MID = new Set(['nasalis', 'oralis', 'mentalis', 'frontalis', 'occipitalis', 'colli_ant', 'colli_post', 'presternalis', 'epigastrica', 'umbilicalis', 'hypogastrica', 'urogenitalis', 'vertebralis', 'sacralis', 'suprahyoidea']);
+const colored = m => { m.mesh.geometry.attributes.color ?? m.mesh.geometry.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(m.reg.length * 12), 4, true)); return m; };
+const paintOne = (m, region) => { const old = [body, faceReg, faceSide, names, picked, showMap]; ({ mesh: body, reg: faceReg, side: faceSide, names } = colored(m)); picked = region ? { i: names.indexOf(region), side: 0 } : null; showMap = false; paintBody(); [body, faceReg, faceSide, names, picked, showMap] = old; };
 function paintBody() {
   const A = body.geometry.attributes.color, a = A.array, c = new THREE.Color();
   const cols = names.map((_, i) => (showMap ? tint(i) : SKIN).clone().convertLinearToSRGB()), sel = (picked?.ok ? GOOD : PICK).clone().convertLinearToSRGB();
@@ -185,7 +188,7 @@ let down = null; const ray = new THREE.Raycaster(), touches = new Set();
 canvas.addEventListener('pointerdown', e => { touches.add(e.pointerId); down = touches.size > 1 ? null : [e.clientX, e.clientY, performance.now()]; fly = null; });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => touches.delete(e.pointerId));
 canvas.addEventListener('pointerup', e => {
-  if (!down || !body || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8 || performance.now() - down[2] > 600) return;
+  if (talk.on || !down || !body || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8 || performance.now() - down[2] > 600) return;
   ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
   closePanel(); const h = hitFace(ray.ray); if (h >= 0) (ask ? answer : show)(faceReg[h], faceSide[h]); else if (!ask) { select(null); idle(); }
 });
@@ -205,8 +208,8 @@ renderer.setAnimationLoop(t => {
   const dt = Math.min(.05, (t - last) / 1000); last = t;
   if (fly) { fly.k = Math.min(1, fly.k + dt / .7); const e = 1 - (1 - fly.k) ** 3; orbit.target.lerpVectors(fly.t0, fly.t, e); camera.position.lerpVectors(fly.p0, fly.p, e);
     const r = fly.p0.distanceTo(fly.t0) * (1 - e) + fly.p.distanceTo(fly.t) * e, o = camera.position.clone().sub(orbit.target); if (o.length() < .05) o.set(1, 0, 0); camera.position.copy(orbit.target).addScaledVector(o.normalize(), r); if (fly.k === 1) fly = null; }
-  else box3.clampPoint(orbit.target, orbit.target);
-  if (move && kind !== 'mri') animate(dt);
+  else if (!talk.on) box3.clampPoint(orbit.target, orbit.target);
+  if (talk.on) { talk.tick(dt, t / 1000); dirty = true; } else if (move && kind !== 'mri') animate(dt);
   orbit.update(); if (dirty) { dirty = false; for (const m of boardParts) m.visible = camera.position.z > -3.9; renderer.render(scene, camera); }
 });
 document.fonts?.ready.then(() => dirty = true);
@@ -237,5 +240,11 @@ $('ang').oninput = e => { playing = false; $('play').textContent = 'Chạy tiế
 $('stop').onclick = $('stop2').onclick = () => { rest(); if (!$('moves').hidden) $('move').click(); view('front'); };
 $('move').onclick = () => { const on = $('moves').hidden; if (on && !$('panel').hidden) $('shape').click(); $('moves').hidden = !on; card.hidden = on; $('move').setAttribute('aria-pressed', on); if (on && !move) start('raise'); };
 document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { if (b.dataset.m === 'mri') { $('panel').hidden = true; card.hidden = false; $('shape').setAttribute('aria-pressed', false); } use(b.dataset.m); });
+// ---- hai nhân vật trò chuyện
+const load = async k => models[k] ??= await buildParam(k);
+const talk = createTalk({ $, el, scene, camera, frame, load, paint: paintOne,
+  onOpen() { closePanel(); if (ask) $('quiz').click(); if (move) rest(); model?.group.removeFromParent(); for (const m of stage) m.visible = false; document.body.classList.add('talking'); $('talkBox').hidden = false; },
+  onClose() { for (const m of stage) m.visible = true; document.body.classList.remove('talking'); $('talkBox').hidden = true; use('female'); } });
+$('talk').onclick = () => talk.open().catch(e => { console.error(e); $('talkState').textContent = 'Không tải được hai nhân vật. Anh chị kiểm tra mạng rồi thử lại.'; }); $('talkClose').onclick = () => talk.close();
 use('female');
-if (location.hash === '#test') Object.assign(window, { T: { start, setPose, view, camera, orbit, get model() { return model; }, still(k, u) { start(k); fly = null; playing = false; if (MOVES[k][3]) angle = u * MOVES[k][3]; else moveT = u; dirty = true; } } });
+if (location.hash === '#test') Object.assign(window, { T: { start, setPose, view, camera, orbit, talk, get model() { return model; }, still(k, u) { start(k); fly = null; playing = false; if (MOVES[k][3]) angle = u * MOVES[k][3]; else moveT = u; dirty = true; } } });

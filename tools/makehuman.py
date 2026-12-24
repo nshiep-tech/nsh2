@@ -172,19 +172,28 @@ json.dump(dict(joints=J,parent=[J.index(par(j)) if par(j) else -1 for j in J],id
 arm=sum(JW[:,J.index(k+s_)] for k in('uarm','farm','twist','hand') for s_ in 'LR')+sum(JW[:,k] for k,j in enumerate(J) if j[0]=='f' and j[1].isdigit())
 smooth=lambda x,a,b_: (lambda t:t*t*(3-2*t))(np.clip((x-a)/(b_-a),0,1))
 adj=sp.coo_matrix((np.ones(2*ne),(np.r_[U[:,0],U[:,1]],np.r_[U[:,1],U[:,0]])),shape=(nv,nv)).tocsr(); Av=sp.diags(1/np.asarray(adj.sum(1)).ravel())@adj
-def clothing(s,Xp):
-    X=Xp[used]; y=X[:,1]; j=lambda n:joint(Xp,n); hip,knee=j('upperleg01.L')[1],j('lowerleg01.L')[1]; sleeve=(.5-arm)*120
-    f=np.minimum.reduce([hip+92-y,y-(hip-.6*(hip-knee)),sleeve])
-    if s=='female':
-        n=j('neck01'); t=np.minimum.reduce([y-(j('spine02')[1]-14),np.sqrt(X[:,0]**2+(y-n[1]-8)**2+(.6*(X[:,2]-n[2]))**2)-98,n[1]-y,sleeve]); f=np.maximum(f,t)
-    crotch=np.exp(-(X[:,0]/45)**2)*smooth(hip+60-y,0,60)*(f>0)
-    if s=='female': crotch=np.maximum(crotch,.6*smooth(t,0,25))
-    return f,smooth(f,-4,22),crotch
-def dress(D,w,c):       # tuyến tính, áp cho hình gốc và mọi độ lệch
-    P=D.copy(); w=w[:,None]
+def clothing(s,Xp):     # trả về: vải, áo, trọng số làm trơn, phần cần làm trơn thêm, độ nới (mm)
+    X=Xp[used]; x,y,z=X.T; j=lambda n:joint(Xp,n); hip,knee=j('upperleg01.L')[1],j('lowerleg01.L')[1]
+    f=np.minimum(hip+92-y,y-(hip-.76*(hip-knee))); f[arm>.5]=-60; f=np.minimum(f,(.5-arm)*120); shirt=np.full(nv,-60.)
+    ease=8+9*smooth(hip-.35*(hip-knee)-y,0,120); ease*=1-.75*np.exp(-(x/38)**2)
+    if True:
+        n=j('neck01'); a,b_=j('upperarm01.L'),j('lowerarm01.L'); L_=np.linalg.norm(b_-a); t=(np.c_[abs(x),y,z]-a)@(b_-a)/L_
+        sleeve=np.where(arm<.5,60,.62*L_-t); neck=np.sqrt(x**2+(y-n[1]-14)**2+(.6*(z-n[2]))**2)-88
+        shirt=np.minimum(sleeve,y-(hip+28)); up=np.minimum.reduce([sleeve,neck,n[1]+25-y,y-(hip+28)]); f=np.maximum(f,up)
+        k=smooth(y,hip+15,hip+45)*(arm<.5); ease=np.where(shirt>0,11-3*smooth(y,j('spine01')[1],n[1]),ease); ease=np.where(arm>=.5,6+5*smooth(t,.2*L_,.6*L_),ease)
+    crotch=np.exp(-(x/45)**2)*smooth(hip+60-y,0,60)*(f>0)
+    crotch=np.maximum(crotch,.95*smooth(f,0,30)*k)
+    # chỗ có nhiều nếp nhỏ dưới áo: thay bằng mặt trơn nối với xung quanh
+    fill=np.zeros(nv,bool); um=names.index('umbilicalis'); front=normals(X)[:,2]>-.2
+    for g in(1,-1):
+        m=(x*g>30)&(y>j('spine02')[1])&(y<(j('spine01')[1]+j('neck01')[1])/2)&(arm<.3); a_=X[np.flatnonzero(m)[z[m].argmax()]]; fill|=(np.linalg.norm((X-a_)[:,:2],axis=1)<72)&front&(arm<.3)
+    vq_=np.zeros(nv,bool); vq_[Q.reshape(-1)[lab==um]]=True; yc=y[vq_].mean(); fill|=(abs(x)<34)&(abs(y-yc)<45)&front
+    return f,shirt,smooth(f,-4,22),crotch,ease,fill
+def dress(D,w,c,fill):       # tuyến tính, áp cho hình gốc và mọi độ lệch
+    P=D.copy(); w=w[:,None]; i=np.flatnonzero(fill); o=np.flatnonzero(~fill); B2=(Av-sp.eye(nv)).tocsr()[i]; P[i]=splu(B2[:,i].tocsc()).solve(-(B2[:,o]@P[o]))
     for _ in range(14): P+=.5*w*(Av@P-P); P-=.52*w*(Av@P-P)
     for _ in range(5): P+=.5*w*(Av@P-P)
-    for _ in range(30): P+=.5*c[:,None]*(Av@P-P)
+    for _ in range(45): P+=.5*c[:,None]*(Av@P-P)
     return P
 for s in('female','male'):
     base=pose(avg[s],R[s]); D={}
@@ -195,12 +204,12 @@ for s in('female','male'):
     for h in('min','max'): D[h+'height']=target(f'macrodetails/height/{s}-young-averagemuscle-averageweight-{h}height')
     # pose() tuyến tính thuần nhất: pose(X+d)=pose(X)+pose(d)
     out={k:pose(v,R[s])[keep] for k,v in D.items()}; P=base[keep]; sc=.05
-    f,w,c=clothing(s,base); JP=lambda X: np.array([joint(X,head(j)) for j in J]); PJ={k:JP(pose(v,R[s])) for k,v in D.items()}
-    for k in out: out[k]=np.vstack([dress(out[k][:nv],w,c),out[k][nv:],PJ[k]])
-    P0=dress(P[:nv],w,c); P=np.vstack([P0+normals(P0)*(5*smooth(f,-2,8))[:,None],P[nv:],JP(base)])
+    f,shirt,w,c,ease,fill=clothing(s,base); JP=lambda X: np.array([joint(X,head(j)) for j in J]); PJ={k:JP(pose(v,R[s])) for k,v in D.items()}
+    for k in out: out[k]=np.vstack([dress(out[k][:nv],w,c,fill),out[k][nv:],PJ[k]])
+    P0=dress(P[:nv],w,c,fill); P=np.vstack([P0+normals(P0)*((Av@Av@ease)*smooth(f,-2,8))[:,None],P[nv:],JP(base)])
     m=max(abs(x).max() for x in [P-P.mean(0),*out.values()]); assert m/sc<32767,m
     json.dump(dict(scale=sc,center=P.mean(0).tolist(),nv=nv,ne=ne,eye=[len(eyes[0]),len(eyes[1])],names=names,pos=b(np.round((P-P.mean(0))/sc).astype('<i2')),quad=b(Q.astype('<u2')),edge=b(U.astype('<u2')),fe=b(FE.astype('<u2')),reg=b(lab.astype('u1')),
-        cloth=b(np.clip(f*2,-127,127).round().astype('i1')),morph={k:b(np.round(v/sc).astype('<i2')) for k,v in out.items()}),open(f'{OUT}/{s}.json','w'))
+        shirt=b(np.clip(shirt*2,-127,127).round().astype('i1')),cloth=b(np.clip(f*2,-127,127).round().astype('i1')),morph={k:b(np.round(v/sc).astype('<i2')) for k,v in out.items()}),open(f'{OUT}/{s}.json','w'))
     def stat(X):
         Z=subdiv(X[:nv]); t=np.vstack([SQ[:,[0,1,2]],SQ[:,[0,2,3]]]); T_=Z[t]; return round(np.ptp(Z[:,1])),round(np.einsum('ij,ij->',T_[:,0],np.cross(T_[:,1],T_[:,2]))/6e6,1)
     print(s,'cao mm, lít:',stat(P),{k:stat(P+v) for k,v in out.items()})

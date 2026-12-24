@@ -1,7 +1,7 @@
 // Cử động: mỗi động tác là hàm của góc (độ), xoay quanh các trục của tư thế giải phẫu.
 // Trục: x sang trái của cơ thể, y lên trên, z ra trước. Bên phải đối xứng với bên trái.
 import { Euler, Quaternion, Vector3 } from 'three';
-const RAD = Math.PI / 180, E = new Euler();
+const RAD = Math.PI / 180, E = new Euler(), ID = new Quaternion();
 class Pose {
   constructor() { this.q = {}; }
   one(j, x = 0, y = 0, z = 0) { (this.q[j] ??= new Quaternion()).multiply(new Quaternion().setFromEuler(E.set(x * RAD, y * RAD, z * RAD))); }
@@ -58,11 +58,25 @@ export const MOVES = {
   tr_lat: ['Cổ và thân', 'Nghiêng thân sang trái', 'Lateral flexion of trunk', 30, 'khoảng 0 đến 35°', 'Có cơ chéo bụng, cơ vuông thắt lưng và cơ dựng sống cùng bên.', (p, a) => { p.one('spine', 0, 0, -a * .5); p.one('chest', 0, 0, -a * .5); }, front],
 };
 /** Đặt khung xương vào tư thế. u: 0..1 theo góc, t: giây. */
-export function setPose(model, build) {
+export function setPose(model, build, k = 1) {
   const p = new Pose(); build?.(p); const { bones, jointNames, feet, root } = model;
-  bones.forEach((b, i) => p.q[jointNames[i]] ? b.quaternion.copy(p.q[jointNames[i]]) : b.quaternion.identity());
+  bones.forEach((b, i) => b.quaternion.slerp(p.q[jointNames[i]] ?? ID, k));
   root.position.y = 0; bones[0].updateMatrix(); let lo = 1e9; const v = new Vector3(); // giữ bàn chân thấp nhất trên mặt sàn
   const M = bones.map(() => null); bones.forEach((b, i) => { b.updateMatrix(); M[i] = b.matrix.clone(); if (model.parent[i] >= 0) M[i].premultiply(M[model.parent[i]]); });
   for (const f of feet) lo = Math.min(lo, v.copy(f.at).applyMatrix4(M[f.bone]).y); root.position.y = -lo;
   let dz = 0; if (build?.plant) for (const f of feet) dz += (v.copy(f.at).applyMatrix4(M[f.bone]).z - f.z) / feet.length; root.position.z = -dz;
 }
+
+// ---- cử chỉ khi trò chuyện, t: giây, k: mức 0..1
+export function stand(p, t, seed = 0) { relax(p); breathe(p, t + seed); p.one('spine', 0, 1.6 * Math.sin(t * .5 + seed), .9 * Math.sin(t * .37 + seed)); p.one('head', 1.2 * Math.sin(t * .6 + seed), 2.5 * Math.sin(t * .43 + seed * 2), 0); }
+const beat = (t, a, b = 0) => Math.sin(t * a + b) * .6 + Math.sin(t * a * 1.7 + b * 2) * .4;
+export const GESTURES = {
+  explain: (p, t, k) => { for (const [s, b] of [['L', 0], ['R', 2.1]]) { p.side(s, 'uarm', -14 * k, 14 * k, 6 * k); p.side(s, 'farm', (-52 - 16 * beat(t, 2.6, b)) * k); pronate(p, s, -45 * k); p.side(s, 'hand', 8 * beat(t, 3.1, b) * k); } p.one('head', 3 * beat(t, 2.2) * k); },
+  point: (p, t, k) => { p.side('R', 'uarm', -48 * k, 0, 4 * k); p.side('R', 'farm', (-28 - 5 * beat(t, 3)) * k); for (const f of [3, 4, 5]) { p.side('R', `f${f}1`, -55 * k); p.side('R', `f${f}2`, -70 * k); } p.one('head', 2 * beat(t, 2.4) * k); },
+  think: (p, t, k) => { p.side('R', 'uarm', -38 * k, -22 * k, 0); p.side('R', 'farm', -112 * k); p.side('L', 'uarm', -14 * k, -34 * k, 0); p.side('L', 'farm', -72 * k); p.one('head', 7 * k, 6 * beat(t, 1) * k, 4 * k); },
+  wave: (p, t, k) => { p.side('R', 'clav', 0, 0, 8 * k); p.side('R', 'uarm', 0, 0, 58 * k); p.side('R', 'uarm', 0, 80 * k, 0); p.side('R', 'farm', -95 * k); p.side('R', 'hand', 0, 0, 22 * Math.sin(t * 8) * k); },
+  nod: (p, t, k) => { p.one('neck', 5 * (1 - Math.cos(t * 6)) * k); p.one('head', 5 * (1 - Math.cos(t * 6)) * k); },
+  shake: (p, t, k) => { p.one('head', 0, 14 * Math.sin(t * 5) * k, 0); },
+  laugh: (p, t, k) => { p.one('chest', (3 + 2 * Math.sin(t * 13)) * k); p.one('head', -7 * k); p.both('clav', 0, 0, (3 + 2 * Math.sin(t * 13)) * k); p.both('farm', -24 * k); },
+  shrug: (p, t, k) => { p.both('clav', 0, 0, 13 * k); p.both('uarm', 0, 26 * k, 6 * k); p.both('farm', -66 * k); for (const s of 'LR') pronate(p, s, -60 * k); p.one('head', 0, 0, 6 * k); },
+};

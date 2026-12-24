@@ -10,7 +10,13 @@
 <canvas id="c" aria-label="Mô hình cơ thể người 3D, kéo để xoay"></canvas>
 <header><h1>Phòng học giải phẫu</h1><button id="about">Nguồn</button></header>
 <nav id="views" aria-label="Góc nhìn"><button data-v="front">Trước</button><button data-v="back">Sau</button><button data-v="left">Trái</button><button data-v="right">Phải</button><button data-v="head">Đầu</button></nav>
-<div id="who" role="group" aria-label="Chọn cơ thể"><button data-m="female" aria-pressed="true">Nữ</button><button data-m="male" aria-pressed="false">Nam</button><button data-m="mri" aria-pressed="false">Nam (MRI)</button><button id="shape" aria-pressed="false">Vóc dáng</button><button id="move" aria-pressed="false">Cử động</button><button id="stop" hidden>Dừng</button></div>
+<div id="who" role="group" aria-label="Chọn cơ thể"><button data-m="female" aria-pressed="true">Nữ</button><button data-m="male" aria-pressed="false">Nam</button><button data-m="mri" aria-pressed="false">Nam (MRI)</button><button id="shape" aria-pressed="false">Vóc dáng</button><button id="move" aria-pressed="false">Cử động</button><button id="talk">Trò chuyện</button><button id="stop" hidden>Dừng</button></div>
+<div id="bubble" hidden aria-live="polite"></div>
+<section id="talkBox" class="sheet" hidden aria-label="Hai nhân vật trò chuyện">
+<div id="talkLog"></div><p id="talkState"></p>
+<input id="topic" type="text" maxlength="200" placeholder="Chủ đề, ví dụ: khớp gối khi chạy bộ" aria-label="Chủ đề trò chuyện">
+<label id="voiceRow" hidden><span>Đọc thành tiếng</span><input id="voice" type="checkbox"></label>
+<div class="row"><button id="talkGo">Bắt đầu</button><button id="talkScript" hidden>Lời soạn sẵn</button><button id="talkClose">Thoát</button></div></section>
 <section id="moves" class="sheet" hidden aria-label="Cử động">
 <select id="which" aria-label="Chọn động tác"></select>
 <label id="angleRow"><span>Góc</span><input id="ang" type="range" min="0" step="1" value="0"><output id="angv"></output></label>
@@ -29,8 +35,9 @@
 <h3>Nam (MRI)</h3><p>BodyParts3D 3.0, © The Database Center for Life Science. DBCLS hiện cấp phép theo <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html">CC BY 4.0</a>. Bản sao dùng ở đây lấy từ <a href="https://github.com/Kevin-Mattheus-Moerman/BodyParts3D">GitHub</a>, ghi CC BY-SA 2.1 Nhật Bản. Bản chỉnh sửa trong trang này được chia sẻ theo CC BY-SA.</p>
 <p>Đây là một người nam trưởng thành, dựng từ ảnh cộng hưởng từ và được bổ sung chi tiết. Đã chỉnh sửa: chỉ giữ mặt ngoài của da, giảm số tam giác, chia vùng. Kích thước giữ nguyên, cao 1,66 m. Lớp da này không có vành tai và tóc.</p>
 <h3>Nam và Nữ chỉnh được</h3><p>Hình của <a href="https://github.com/makehumancommunity/makehuman">MakeHuman</a>, giấy phép CC0, đã đưa về tư thế giải phẫu. Đây là hình do họa sĩ dựng. Ba mẫu châu Á, châu Âu, châu Phi cũng là mẫu của họa sĩ, không phải số đo trung bình của các nhóm người. Trong mỗi nhóm, người với người khác nhau rất nhiều. Hình này không thể hiện cơ quan sinh dục ngoài.</p>
-<h3>Đồ thể thao</h3><p>Cả ba hình luôn mặc đồ thể thao. Bề mặt dưới vải đã được làm trơn và nới ra 5 mm. Các vùng bị che vẫn có tên trong danh sách.</p>
+<h3>Đồ thể thao</h3><p>Các hình luôn mặc đồ thể thao. Bề mặt dưới vải đã được làm trơn và nới ra. Các vùng bị che vẫn có tên trong danh sách.</p>
 <h3>Cử động</h3><p>Khung xương lấy từ MakeHuman. Góc khớp do trang tự tính để minh họa, không phải số đo của người thật. Tầm vận động ghi theo các giá trị thường dùng trong lâm sàng, cần giảng viên duyệt.</p>
+<h3>Trò chuyện</h3><p>Lời thoại của Mai và Minh do Claude nghĩ ra ngay lúc đó, dùng hạn mức Claude của người xem, tối đa 8 lượt mỗi lần bấm. Hai bạn chỉ được dùng dữ liệu vùng trong trang, nhưng AI vẫn có thể nói sai. Ở nơi không gọi được Claude, trang có bản lời soạn sẵn và ghi rõ như vậy.</p>
 <h3>Tên vùng</h3><p>Ranh giới vùng là gần đúng. Ở hình MRI, ranh giới tính từ mốc xương và cơ trong cùng bộ dữ liệu, rồi chuyển sang hai hình chỉnh được. Tên Latinh theo Terminologia Anatomica 2. Ghi chú cần giảng viên duyệt trước khi dùng để dạy. Không dùng để chẩn đoán.</p></dialog>
 <script>addEventListener('error',e=>{const p=document.getElementById('load');if(p)p.textContent='Trang chưa mở được. Anh chị kiểm tra mạng rồi tải lại. '+(e.message||'Có một tệp không tải được.')},true)</script>
 <script type="module" src="app.js"></script></body></html>

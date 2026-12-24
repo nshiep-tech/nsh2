@@ -27,3 +27,7 @@ input{font:16px "Be Vietnam Pro",sans-serif;width:100%;height:46px;margin:12px 0
 [hidden]{display:none!important}#stop{background:var(--hot);color:#fff}
 #angleRow{align-items:center;gap:12px;margin-top:8px}#angleRow output{min-width:3.2em;text-align:end}.row{display:flex;gap:8px;margin-top:10px}.row button{flex:1;background:#e6f2f3;padding:0 8px}#which{width:100%}
 #which{height:44px;font:16px "Be Vietnam Pro",sans-serif;border:2px solid var(--deep);border-radius:12px;background:#fff;color:var(--ink);padding:0 6px}
+.talking :is(#views,#who,#bar,#card){display:none!important}.talking .sheet{bottom:14px}
+#bubble{position:fixed;z-index:2;max-width:min(270px,calc(100vw - 20px));background:#fff;border-radius:16px;padding:10px 14px;font-size:16px;line-height:1.4;box-shadow:0 4px 16px #12333c30}#bubble b{display:block;font-size:14px;color:var(--deep)}#bubble[data-who=male] b{color:var(--hot)}
+#bubble:after{content:"";position:absolute;top:100%;left:var(--tip,50%);margin-left:-8px;border:8px solid transparent;border-top-color:#fff;border-bottom:0}
+#talkLog{max-height:16vh;overflow:auto;font-size:15px}#talkLog p{margin:4px 0}#talkState.warn{color:var(--hot);font-weight:600}#topic{margin:8px 0 0}#voiceRow{align-items:center;margin-top:8px}#voice{width:24px;height:24px;margin:0;accent-color:var(--deep)}#talkGo{background:var(--deep)!important;color:#fff}
