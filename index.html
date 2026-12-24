@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phòng học giải phẫu 3D</title>
+<meta name="claude:search" content="Phòng học 3D có mô hình cơ thể người đúng tỷ lệ ở lớp da, dành cho sinh viên y. Người học xoay, phóng to, chạm vào từng vùng để xem tên tiếng Việt, Latinh, Anh và trả lời câu hỏi tìm vùng. Còn gọi là atlas giải phẫu bề mặt.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&family=Be+Vietnam+Pro:ital,wght@0,400;0,600;1,400&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+</head><body>
+<canvas id="c" aria-label="Mô hình cơ thể người 3D, kéo để xoay"></canvas>
+<header><h1>Phòng học giải phẫu</h1><button id="about">Nguồn</button></header>
+<nav id="views" aria-label="Góc nhìn"><button data-v="front">Trước</button><button data-v="back">Sau</button><button data-v="left">Trái</button><button data-v="right">Phải</button><button data-v="head">Đầu</button></nav>
+<main id="card" aria-live="polite"><p id="load">Đang tải mô hình…</p></main>
+<footer id="bar"><button id="find">Danh sách</button><button id="map" aria-pressed="false">Tô màu vùng</button><button id="quiz" aria-pressed="false">Câu hỏi</button></footer>
+<dialog id="list"><form method="dialog"><h2>Các vùng cơ thể</h2><button>Đóng</button></form><input id="q" type="search" placeholder="Tìm tên Việt, Latinh, Anh" aria-label="Tìm vùng"><div id="items"></div></dialog>
+<dialog id="info"><form method="dialog"><h2>Nguồn và giới hạn</h2><button>Đóng</button></form>
+<p>Hình cơ thể: BodyParts3D 3.0, © The Database Center for Life Science. DBCLS hiện cấp phép theo <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html">CC BY 4.0</a>. Bản sao dùng ở đây lấy từ <a href="https://github.com/Kevin-Mattheus-Moerman/BodyParts3D">GitHub</a>, ghi CC BY-SA 2.1 Nhật Bản. Dữ liệu đã chỉnh sửa trong trang này được chia sẻ lại theo CC BY-SA.</p>
+<p>Đã chỉnh sửa: chỉ giữ mặt ngoài của da, giảm số tam giác, chia vùng. Kích thước giữ nguyên, cao 1,66 m.</p>
+<p>Đây là một cơ thể nam trưởng thành, dựng từ ảnh cộng hưởng từ và được bổ sung chi tiết. Lớp da này không có vành tai và tóc.</p>
+<p>Ranh giới vùng là gần đúng, tính từ mốc xương và cơ trong cùng bộ dữ liệu. Tên Latinh theo Terminologia Anatomica 2. Ghi chú cần giảng viên duyệt trước khi dùng để dạy. Không dùng để chẩn đoán.</p></dialog>
+<script type="module" src="app.js"></script></body></html>
