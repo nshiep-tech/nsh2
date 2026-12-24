@@ -4,8 +4,10 @@ Trang web tĩnh, mở được trên điện thoại. Cơ thể người đúng 
 
 - `index.html`, `style.css`, `app.js`: trang và cảnh 3D (three.js 0.180.0 tải từ jsDelivr).
 - `regions.js`: tên và ghi chú của từng vùng, sửa chữ ở đây.
-- `data/body.json`: hình cơ thể đã làm nhẹ.
-- `tools/`: các bước tạo `data/body.json` từ dữ liệu gốc (`skin.py` rồi `regions.py`).
+- `data/female.json`, `data/male.json`: hình nữ và nam chỉnh được vóc dáng, đã mặc đồ thể thao.
+- `data/body.json`: hình nam từ ảnh cộng hưởng từ, đã mặc quần đùi.
+- `data/rig.json`: khung xương rút gọn và trọng số để cử động.
+- `tools/`: các bước tạo dữ liệu, chạy theo thứ tự `skin.py`, `regions.py`, `makehuman.py`, `clothes.py`.
 
 Chạy thử trên máy: `python3 -m http.server`, rồi mở http://localhost:8000
 
@@ -13,6 +15,8 @@ Chạy thử trên máy: `python3 -m http.server`, rồi mở http://localhost:8
 
 BodyParts3D 3.0, © The Database Center for Life Science. DBCLS hiện cấp phép [CC BY 4.0](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html). Bản sao dùng ở đây lấy từ [Kevin-Mattheus-Moerman/BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D), ghi [CC BY-SA 2.1 JP](https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en). `data/body.json` là bản chỉnh sửa (giữ mặt ngoài của da, giảm tam giác, chia vùng) và được chia sẻ theo CC BY-SA.
 
+Hình nam và nữ chỉnh được: lưới và khung xương của [MakeHuman](https://github.com/makehumancommunity/makehuman), CC0.
+
 ## Giới hạn
 
-Một cơ thể nam trưởng thành, không đại diện cho mọi người. Lớp da không có vành tai và tóc. Ranh giới vùng là gần đúng. Nội dung cần giảng viên duyệt trước khi dùng để dạy.
+Hình MRI là một nam trưởng thành, không đại diện cho mọi người, không có vành tai và tóc. Hình chỉnh được do họa sĩ dựng, không phải số đo của người thật. Cả ba hình luôn mặc đồ thể thao, bề mặt dưới vải đã được làm trơn. Ranh giới vùng là gần đúng. Nội dung cần giảng viên duyệt trước khi dùng để dạy.

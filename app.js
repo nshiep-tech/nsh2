@@ -42,6 +42,18 @@ let H = 1.655, kind = 'mri', body, faceReg, faceSide, names, picked = null, show
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
 const tint = i => HOVER[i] ??= new THREE.Color().setHSL((i * .381966) % 1, .5, .62 + (i % 3) * .07);
 const eyeMat = new THREE.MeshStandardMaterial({ color: '#f7f4ee', roughness: .25 }), irisMat = new THREE.MeshStandardMaterial({ color: '#3b2a20', roughness: .2 }), skinMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide });
+// Đồ thể thao: 'cloth' là khoảng cách có dấu (mm) tới mép vải, nên mép luôn sắc nét
+const FABRIC = { value: new THREE.Color('#2f4a5c') };
+skinMat.onBeforeCompile = s => {
+  s.uniforms.uFabric = FABRIC;
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float cloth; varying float vCloth; varying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCloth = cloth; vRest = position;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFabric; varying float vCloth; varying vec3 vRest;')
+    .replace('#include <color_fragment>', `float aa = max(fwidth(vCloth), .05), onCloth = smoothstep(-aa, aa, vCloth);
+      vec3 fab = uFabric * (1. - .35 * smoothstep(1.2 + aa, 1.2, abs(vCloth - 14.)) * step(aa, 6.)); fab = mix(vColor.rgb, fab, .25 + .75 * vColor.a);
+      vec3 skin = vColor.rgb * (1. - .3 * smoothstep(-5., 0., vCloth));
+      diffuseColor.rgb *= mix(skin, fab, onCloth);`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .92, onCloth);');
+};
 function makeEye() { const e = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), eyeMat), k = new THREE.Mesh(new THREE.SphereGeometry(1.02, 24, 12, 0, 7, 0, .4), irisMat); k.rotation.x = Math.PI / 2; e.add(k); return e; }
 const getJSON = async u => { const q = await fetch(u); if (!q.ok) throw Error(u + ' ' + q.status); return q.json(); };
 // Hình nam từ ảnh cộng hưởng từ, không chỉnh được
@@ -51,7 +63,7 @@ async function buildMRI() {
   for (let i = 0; i < n; i++) { // mm, z lên trên -> mét, y lên trên, mặt hướng +z
     pos[i * 3] = (p[i * 3] * S[0] + d.min[0]) / 1000; pos[i * 3 + 1] = p[i * 3 + 2] * S[2] / 1000; pos[i * 3 + 2] = -(p[i * 3 + 1] * S[1] + d.min[1] + 90) / 1000;
   }
-  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals(); g = g.toNonIndexed();
+  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('cloth', new THREE.BufferAttribute(Float32Array.from(new Int8Array(bytes(d.cloth)), x => x / 2), 1)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals(); g = g.toNonIndexed();
   const P = g.attributes.position.array, side = new Int8Array(reg.length);
   for (let f = 0; f < reg.length; f++) side[f] = P[f * 9] + P[f * 9 + 3] + P[f * 9 + 6] > 0 ? 1 : -1;
   const group = new THREE.Group(), mesh = new THREE.Mesh(g, skinMat); group.add(mesh);
@@ -68,6 +80,7 @@ async function buildParam(sex) {
   for (let q = 0, o = 0; q < nq; q++) for (let j = 0; j < 4; j++) { const a = quad[q * 4 + j], b = nv + fe[q * 4 + j], c = nv + ne + q, e = nv + fe[q * 4 + (j + 3) % 4]; reg[q * 8 + j * 2] = reg[q * 8 + j * 2 + 1] = sub[q * 4 + j]; for (const v of [a, b, c, a, c, e]) order[o++] = v; }
   const pos = new Float32Array(order.length * 3), nor = new Float32Array(order.length * 3), g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  { const c = new Int8Array(bytes(d.cloth)), C = new Float32Array(N), out = new Float32Array(order.length); for (let v = 0; v < nv; v++) C[v] = c[v] / 2; for (let e = 0; e < ne; e++) C[nv + e] = (C[edge[e * 2]] + C[edge[e * 2 + 1]]) / 2; for (let q = 0; q < nq; q++) C[nv + ne + q] = (C[quad[q * 4]] + C[quad[q * 4 + 1]] + C[quad[q * 4 + 2]] + C[quad[q * 4 + 3]]) / 4; order.forEach((v, o) => out[o] = C[v]); g.setAttribute('cloth', new THREE.BufferAttribute(out, 1)); }
   const group = new THREE.Group(), mesh = new THREE.Mesh(g, skinMat), eyes = [makeEye(), makeEye()]; group.add(mesh, ...eyes);
   const me = { group, mesh, reg, side: new Int8Array(reg.length), names: d.names, height: 0, kg: 0, sex, shape: { cm: sex === 'female' ? 158 : 170, weight: 0, muscle: 0, build: 'mix' } };
   const extent = t => { const a = morph.minheight, b = morph.maxheight; let lo = 1e9, hi = -1e9; for (let i = 1; i < nv * 3; i += 3) { const y = P[i] + (t < 0 ? -t * a[i] : t * b[i]); if (y < lo) lo = y; if (y > hi) hi = y; } return [(hi - lo) * sc, lo]; };
@@ -103,7 +116,7 @@ async function use(k) {
   try { models[k] ??= await (k === 'mri' ? buildMRI() : buildParam(k)); } catch (e) { console.error(e); if (wanted === k) card.replaceChildren(el('p', 'Không tải được mô hình. Anh chị kiểm tra mạng rồi chọn lại.')); return; }
   if (wanted !== k) return; const first = !model;
   if (model) layers.skin.remove(model.group); model = models[k]; kind = k; ({ mesh: body, reg: faceReg, side: faceSide, names, height: H } = model); layers.skin.add(model.group);
-  if (!body.geometry.attributes.color) body.geometry.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(faceReg.length * 9), 3, true));
+  if (!body.geometry.attributes.color) body.geometry.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(faceReg.length * 12), 4, true));
   $('shape').hidden = k === 'mri'; if (k === 'mri') $('panel').hidden = true; else syncPanel();
   picked = null; paintBody(); view('front', first); if (first) buildList(); if (ask) next(); else idle();
 }
@@ -112,9 +125,9 @@ function paintBody() {
   const A = body.geometry.attributes.color, a = A.array, c = new THREE.Color();
   const cols = names.map((_, i) => (showMap ? tint(i) : SKIN).clone().convertLinearToSRGB()), sel = (picked?.ok ? GOOD : PICK).clone().convertLinearToSRGB();
   for (let f = 0, o = 0; f < faceReg.length; f++) {
-    const hit = picked && faceReg[f] === picked.i && (!picked.side || faceSide[f] === picked.side), k = hit ? sel : cols[faceReg[f]];
+    const hit = picked && names[picked.i] !== 'urogenitalis' && faceReg[f] === picked.i && (!picked.side || faceSide[f] === picked.side), k = hit ? sel : cols[faceReg[f]];
     c.copy(k).convertSRGBToLinear(); const r = c.r * 255, gg = c.g * 255, b = c.b * 255;
-    for (let j = 0; j < 3; j++) { a[o++] = r; a[o++] = gg; a[o++] = b; }
+    for (let j = 0; j < 3; j++) { a[o++] = r; a[o++] = gg; a[o++] = b; a[o++] = hit || showMap ? 0 : 255; }
   }
   A.needsUpdate = true; dirty = true;
 }
@@ -140,7 +153,7 @@ function show(i, side) {
   card.replaceChildren(h, el('p', '', el('i', r[1]), ', ' + r[2]), el('p', r[3]));
 }
 let ask = null, score = [0, 0];
-function next() { let i; do i = Math.floor(Math.random() * names.length); while (ask && i === ask.i); ask = { i, tries: 0 }; select(null);
+function next() { let i; do i = Math.floor(Math.random() * names.length); while (names[i] === 'urogenitalis' || ask && i === ask.i); ask = { i, tries: 0 }; select(null);
   const r = REGIONS[names[i]]; card.replaceChildren(el('h2', 'Tìm: ' + r[0]), el('p', '', el('i', r[1])), el('p', `Đúng ${score[0]} trên ${score[1]} câu. Chạm vào cơ thể để trả lời.`)); }
 function answer(i, side) {
   if (ask.done) return; const r = REGIONS[names[ask.i]], ok = i === ask.i; ask.tries++;
@@ -164,7 +177,7 @@ canvas.addEventListener('pointerup', e => {
 const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 function buildList() {
   const groups = {}; for (const [k, r] of Object.entries(REGIONS)) if (names.includes(k)) (groups[r[4]] ??= []).push([k, r]);
-  $('items').replaceChildren(...Object.entries(groups).map(([g, l]) => el('section', '', el('h3', g), ...l.map(([k, r]) => { const b = el('button', r[0], el('i', r[1])); b.dataset.s = plain(r.slice(0, 3).join(' ')); b.onclick = () => { $('list').close(); closePanel(); if (ask) $('quiz').click(); const i = names.indexOf(k); show(i, 1); focus(i, picked.side); }; return b; }))));
+  $('items').replaceChildren(...Object.entries(groups).map(([g, l]) => el('section', '', el('h3', g), ...l.map(([k, r]) => { const b = el('button', r[0], el('i', r[1])); b.dataset.s = plain(r.slice(0, 3).join(' ')); b.onclick = () => { $('list').close(); closePanel(); if (ask) $('quiz').click(); const i = names.indexOf(k); show(i, 1); k === 'urogenitalis' ? view('front') : focus(i, picked.side); }; return b; }))));
 }
 $('q').oninput = e => { const q = plain(e.target.value.trim()); for (const s of $('items').children) { let any = false; for (const b of s.querySelectorAll('button')) { b.hidden = !b.dataset.s.includes(q); b.style.display = b.hidden ? 'none' : ''; any ||= !b.hidden; } s.hidden = !any; } };
 $('find').onclick = () => $('list').showModal(); $('about').onclick = () => $('info').showModal();
