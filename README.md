@@ -3,6 +3,7 @@
 Trang web tĩnh, mở được trên điện thoại. Cơ thể người đúng tỷ lệ ở lớp da: xoay, phóng to, chạm để xem tên vùng (Việt, Latinh, Anh), tô màu vùng và câu hỏi tìm vùng.
 
 - `index.html`, `style.css`, `app.js`: trang và cảnh 3D (three.js 0.180.0 tải từ jsDelivr).
+- `motion.js`: các động tác khớp, dáng đi.
 - `regions.js`: tên và ghi chú của từng vùng, sửa chữ ở đây.
 - `data/female.json`, `data/male.json`: hình nữ và nam chỉnh được vóc dáng, đã mặc đồ thể thao.
 - `data/body.json`: hình nam từ ảnh cộng hưởng từ, đã mặc quần đùi.

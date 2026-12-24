@@ -174,10 +174,11 @@ smooth=lambda x,a,b_: (lambda t:t*t*(3-2*t))(np.clip((x-a)/(b_-a),0,1))
 adj=sp.coo_matrix((np.ones(2*ne),(np.r_[U[:,0],U[:,1]],np.r_[U[:,1],U[:,0]])),shape=(nv,nv)).tocsr(); Av=sp.diags(1/np.asarray(adj.sum(1)).ravel())@adj
 def clothing(s,Xp):
     X=Xp[used]; y=X[:,1]; j=lambda n:joint(Xp,n); hip,knee=j('upperleg01.L')[1],j('lowerleg01.L')[1]; sleeve=(.5-arm)*120
-    f=np.minimum.reduce([hip+92-y,y-(hip-.45*(hip-knee)),sleeve])
+    f=np.minimum.reduce([hip+92-y,y-(hip-.6*(hip-knee)),sleeve])
     if s=='female':
         n=j('neck01'); t=np.minimum.reduce([y-(j('spine02')[1]-14),np.sqrt(X[:,0]**2+(y-n[1]-8)**2+(.6*(X[:,2]-n[2]))**2)-98,n[1]-y,sleeve]); f=np.maximum(f,t)
     crotch=np.exp(-(X[:,0]/45)**2)*smooth(hip+60-y,0,60)*(f>0)
+    if s=='female': crotch=np.maximum(crotch,.6*smooth(t,0,25))
     return f,smooth(f,-4,22),crotch
 def dress(D,w,c):       # tuyến tính, áp cho hình gốc và mọi độ lệch
     P=D.copy(); w=w[:,None]
