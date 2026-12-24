@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { REGIONS } from './regions.js';
 const $ = id => document.getElementById(id), canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); } catch (e) { $('load').textContent = 'Trình duyệt này không mở được hình 3D (WebGL). Anh chị thử mở bằng Safari hoặc Chrome bản mới.'; throw e; }
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#bfe0e2');
 const camera = new THREE.PerspectiveCamera(35, 1, .02, 40);
@@ -13,6 +14,7 @@ const sun = new THREE.DirectionalLight('#fff4e4', 1.7); sun.position.set(1.8, 3,
 const rim = new THREE.DirectionalLight('#dff3ff', .9); rim.position.set(-2, 2, -2.5); scene.add(rim);
 
 // ---- phòng học, đơn vị mét
+const boardParts = [];
 const mat = c => new THREE.MeshLambertMaterial({ color: c });
 const box = (w, h, d, c, x, y, z, parent = scene) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof c === 'string' ? mat(c) : c); m.position.set(x, y, z); parent.add(m); return m; };
 {
@@ -21,7 +23,7 @@ const box = (w, h, d, c, x, y, z, parent = scene) => { const m = new THREE.Mesh(
   room.position.set(0, 1.6 - .08, 0); scene.add(room);
   const g = new THREE.CylinderGeometry(.62, .66, .08, 48), base = new THREE.Mesh(g, mat('#1c7c86')); base.position.y = -.04; scene.add(base);
   const paint = (w, h, draw) => { const k = document.createElement('canvas'); k.width = w; k.height = h; draw(k.getContext('2d')); const t = new THREE.CanvasTexture(k); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.MeshBasicMaterial({ map: t }); };
-  box(3.4, 1.5, .05, '#a8623a', 0, 1.65, -3.96); box(3.26, 1.38, .05, '#0f4c5c', 0, 1.65, -3.95);
+  boardParts.push(box(3.4, 1.5, .05, '#a8623a', 0, 1.65, -3.96), box(3.26, 1.38, .05, '#0f4c5c', 0, 1.65, -3.95));
   for (const z of [-1.8, 1.2]) { box(.05, 1.3, 1.8, '#ffffff', -3.97, 1.6, z); box(.05, 1.14, .8, '#8fd3e8', -3.95, 1.6, z - .43); box(.05, 1.14, .8, '#8fd3e8', -3.95, 1.6, z + .43); }
   box(.06, 2.1, .95, '#a8623a', 3.96, .97, 2.2); box(.08, .05, .12, '#ffd45e', 3.92, .95, 1.85);
   for (const [x, z] of [[-2.6, 2.6], [2.4, 2.8], [-2.8, -.2], [2.7, -.6]]) {
@@ -29,33 +31,81 @@ const box = (w, h, d, c, x, y, z, parent = scene) => { const m = new THREE.Mesh(
     box(.4, .04, .38, '#f4b93a', x, .38, z + .5); for (const s of [-1, 1]) box(.03, .44, .34, '#0f4c5c', x + s * .17, .15, z + .5);
   }
   // thước đo chiều cao, chia 10 cm
-  const ruler = paint(128, 2048, x => { x.fillStyle = '#fff'; x.fillRect(0, 0, 128, 2048); x.fillStyle = '#12333c'; for (let i = 0; i <= 17; i++) { const y = 2048 - i * 2048 / 17.6; x.fillRect(0, y - 3, i % 5 ? 38 : 70, 6); if (i && i % 5 === 0) { x.font = '600 40px "Be Vietnam Pro",sans-serif'; x.fillText((i / 10).toFixed(1).replace('.', ','), 22, y + 50); } } });
-  for (const s of [1, -1]) { const r = new THREE.Mesh(new THREE.PlaneGeometry(.11, 1.76), ruler); r.position.set(-.47, .88, -.3 - (s < 0 ? .004 : 0)); if (s < 0) r.rotation.y = Math.PI; scene.add(r); }
+  const ruler = paint(128, 2048, x => { x.fillStyle = '#fff'; x.fillRect(0, 0, 128, 2048); x.fillStyle = '#12333c'; for (let i = 0; i <= 20; i++) { const y = 2048 - i * 2048 / 20.6; x.fillRect(0, y - 3, i % 5 ? 38 : 70, 6); if (i && i % 5 === 0) { x.font = '600 40px "Be Vietnam Pro",sans-serif'; x.fillText((i / 10).toFixed(1).replace('.', ','), 22, y + 50); } } });
+  for (const s of [1, -1]) { const r = new THREE.Mesh(new THREE.PlaneGeometry(.11, 2.06), ruler); r.position.set(-.5, 1.03, -.3 - (s < 0 ? .004 : 0)); if (s < 0) r.rotation.y = Math.PI; scene.add(r); }
 }
 
 // ---- cơ thể. Mỗi lớp là một nhóm; hiện mới có lớp da.
 const layers = { skin: new THREE.Group() }; scene.add(layers.skin);
 const SKIN = new THREE.Color('#e3b193'), PICK = new THREE.Color('#1f9bd1'), GOOD = new THREE.Color('#3aa655'), HOVER = [];
-let body, faceReg, faceSide, names, picked = null, showMap = false, dirty = true;
+let H = 1.655, kind = 'mri', body, faceReg, faceSide, names, picked = null, showMap = false, dirty = true;
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
 const tint = i => HOVER[i] ??= new THREE.Color().setHSL((i * .381966) % 1, .5, .62 + (i % 3) * .07);
-async function load() {
-  const d = await (await fetch('data/body.json')).json(); names = d.names;
-  const p = new Uint16Array(bytes(d.pos)), idx = new Uint32Array(bytes(d.idx)); faceReg = new Uint8Array(bytes(d.reg));
+const eyeMat = new THREE.MeshStandardMaterial({ color: '#f7f4ee', roughness: .25 }), irisMat = new THREE.MeshStandardMaterial({ color: '#3b2a20', roughness: .2 }), skinMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide });
+function makeEye() { const e = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), eyeMat), k = new THREE.Mesh(new THREE.SphereGeometry(1.02, 24, 12, 0, 7, 0, .4), irisMat); k.rotation.x = Math.PI / 2; e.add(k); return e; }
+const getJSON = async u => { const q = await fetch(u); if (!q.ok) throw Error(u + ' ' + q.status); return q.json(); };
+// Hình nam từ ảnh cộng hưởng từ, không chỉnh được
+async function buildMRI() {
+  const d = await getJSON('data/body.json'), p = new Uint16Array(bytes(d.pos)), idx = new Uint32Array(bytes(d.idx)), reg = new Uint8Array(bytes(d.reg));
   const n = p.length / 3, pos = new Float32Array(p.length), S = d.max.map((m, i) => (m - d.min[i]) / 65535);
   for (let i = 0; i < n; i++) { // mm, z lên trên -> mét, y lên trên, mặt hướng +z
     pos[i * 3] = (p[i * 3] * S[0] + d.min[0]) / 1000; pos[i * 3 + 1] = p[i * 3 + 2] * S[2] / 1000; pos[i * 3 + 2] = -(p[i * 3 + 1] * S[1] + d.min[1] + 90) / 1000;
   }
   let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals(); g = g.toNonIndexed();
-  const P = g.attributes.position.array; faceSide = new Int8Array(faceReg.length);
-  for (let f = 0; f < faceReg.length; f++) faceSide[f] = P[f * 9] + P[f * 9 + 3] + P[f * 9 + 6] > 0 ? 1 : -1;
-  g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(P.length), 3, true));
-  body = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide })); layers.skin.add(body);
-  for (const x of [.0273, -.0286]) { // nhãn cầu, vị trí và cỡ theo bộ dữ liệu
-    const e = new THREE.Mesh(new THREE.SphereGeometry(.0155, 24, 16), new THREE.MeshStandardMaterial({ color: '#f7f4ee', roughness: .25 })), k = new THREE.Mesh(new THREE.SphereGeometry(.0158, 24, 12, 0, 7, 0, .4), new THREE.MeshStandardMaterial({ color: '#3b2a20', roughness: .2 }));
-    k.rotation.x = Math.PI / 2; e.add(k); e.position.set(x, 1.5273 + .0135, .0681); layers.skin.add(e);
-  }
-  paintBody(); view('front', true); idle(); buildList();
+  const P = g.attributes.position.array, side = new Int8Array(reg.length);
+  for (let f = 0; f < reg.length; f++) side[f] = P[f * 9] + P[f * 9 + 3] + P[f * 9 + 6] > 0 ? 1 : -1;
+  const group = new THREE.Group(), mesh = new THREE.Mesh(g, skinMat); group.add(mesh);
+  for (const x of [.0273, -.0286]) { const e = makeEye(); e.scale.setScalar(.0155); e.position.set(x, 1.5408, .0681); group.add(e); }
+  return { group, mesh, reg, side, names: d.names, height: 1.655 };
+}
+// Hình MakeHuman chỉnh được: hình gốc cộng các độ lệch, rồi chia nhỏ Catmull-Clark một lần
+async function buildParam(sex) {
+  const d = await getJSON(`data/${sex}.json`), i16 = t => new Int16Array(bytes(t)), u16 = t => new Uint16Array(bytes(t));
+  const base = i16(d.pos), quad = u16(d.quad), edge = u16(d.edge), fe = u16(d.fe), sub = new Uint8Array(bytes(d.reg)), morph = Object.fromEntries(Object.entries(d.morph).map(([k, v]) => [k, i16(v)]));
+  const { nv, ne } = d, nq = quad.length / 4, N = nv + ne + nq, sc = d.scale / 1000, P = new Float32Array(base.length), T = new Float32Array(N * 3), M = new Float32Array(N * 3), F = new Float32Array(nv * 3), G = new Float32Array(nv * 3), val = new Uint8Array(nv);
+  for (const v of quad) val[v]++;
+  const order = new Uint32Array(nq * 24), reg = new Uint8Array(nq * 8);
+  for (let q = 0, o = 0; q < nq; q++) for (let j = 0; j < 4; j++) { const a = quad[q * 4 + j], b = nv + fe[q * 4 + j], c = nv + ne + q, e = nv + fe[q * 4 + (j + 3) % 4]; reg[q * 8 + j * 2] = reg[q * 8 + j * 2 + 1] = sub[q * 4 + j]; for (const v of [a, b, c, a, c, e]) order[o++] = v; }
+  const pos = new Float32Array(order.length * 3), nor = new Float32Array(order.length * 3), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  const group = new THREE.Group(), mesh = new THREE.Mesh(g, skinMat), eyes = [makeEye(), makeEye()]; group.add(mesh, ...eyes);
+  const me = { group, mesh, reg, side: new Int8Array(reg.length), names: d.names, height: 0, kg: 0, sex, shape: { cm: sex === 'female' ? 158 : 170, weight: 0, muscle: 0, build: 'mix' } };
+  const extent = t => { const a = morph.minheight, b = morph.maxheight; let lo = 1e9, hi = -1e9; for (let i = 1; i < nv * 3; i += 3) { const y = P[i] + (t < 0 ? -t * a[i] : t * b[i]); if (y < lo) lo = y; if (y > hi) hi = y; } return [(hi - lo) * sc, lo]; };
+  me.update = () => {
+    const s = me.shape, tri = (n, v) => n === 'min' ? Math.max(0, -v) : n === 'max' ? Math.max(0, v) : 1 - Math.abs(v), add = (m, w) => { if (w) for (let i = 0; i < P.length; i++) P[i] += m[i] * w; };
+    P.set(base); if (s.build !== 'mix') add(morph[s.build], 1);
+    for (const m of ['min', 'average', 'max']) for (const w of ['min', 'average', 'max']) if (morph[`${m}-${w}`]) add(morph[`${m}-${w}`], tri(m, s.muscle) * tri(w, s.weight));
+    let a = -1, b = 1; for (let k = 0; k < 14; k++) { const c = (a + b) / 2; if (extent(c)[0] * 100 < s.cm) a = c; else b = c; }
+    const t = (a + b) / 2, [h, lo] = extent(t); add(t < 0 ? morph.minheight : morph.maxheight, Math.abs(t)); me.height = h;
+    let zc = 0; for (let i = 2; i < nv * 3; i += 3) zc += P[i]; zc /= nv;
+    for (let i = 0; i < P.length; i += 3) { P[i] *= sc; P[i + 1] = (P[i + 1] - lo) * sc; P[i + 2] = (P[i + 2] - zc) * sc; }
+    // Catmull-Clark
+    T.fill(0); F.fill(0); G.fill(0); const E0 = nv * 3, C0 = (nv + ne) * 3;
+    for (let q = 0; q < nq; q++) for (let c = 0; c < 3; c++) { let f = 0; for (let j = 0; j < 4; j++) f += P[quad[q * 4 + j] * 3 + c]; f /= 4; T[C0 + q * 3 + c] = f; for (let j = 0; j < 4; j++) { T[E0 + fe[q * 4 + j] * 3 + c] += f; F[quad[q * 4 + j] * 3 + c] += f; } }
+    for (let e = 0; e < ne; e++) { const u = edge[e * 2] * 3, v = edge[e * 2 + 1] * 3; for (let c = 0; c < 3; c++) { const m = P[u + c] + P[v + c]; T[E0 + e * 3 + c] = (T[E0 + e * 3 + c] + m) / 4; G[u + c] += m / 2; G[v + c] += m / 2; } }
+    for (let v = 0; v < nv; v++) { const n = val[v]; for (let c = 0; c < 3; c++) { const i = v * 3 + c; T[i] = (F[i] / n + 2 * G[i] / n + (n - 3) * P[i]) / n; } }
+    M.fill(0); let vol = 0;
+    for (let o = 0; o < order.length; o += 3) { const a = order[o] * 3, b = order[o + 1] * 3, c = order[o + 2] * 3, ux = T[b] - T[a], uy = T[b + 1] - T[a + 1], uz = T[b + 2] - T[a + 2], vx = T[c] - T[a], vy = T[c + 1] - T[a + 1], vz = T[c + 2] - T[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; vol += T[a] * x + T[a + 1] * y + T[a + 2] * z; for (const k of [a, b, c]) { M[k] += x; M[k + 1] += y; M[k + 2] += z; } }
+    me.kg = vol / 6 * 1000; // coi khối lượng riêng trung bình của cơ thể là 1 kg/lít
+    for (let i = 0; i < M.length; i += 3) { const l = Math.hypot(M[i], M[i + 1], M[i + 2]) || 1; M[i] /= l; M[i + 1] /= l; M[i + 2] /= l; }
+    for (let o = 0; o < order.length; o++) for (let c = 0, v = order[o] * 3; c < 3; c++) { pos[o * 3 + c] = T[v + c]; nor[o * 3 + c] = M[v + c]; }
+    for (let f = 0; f < reg.length; f++) me.side[f] = pos[f * 9] + pos[f * 9 + 3] + pos[f * 9 + 6] > 0 ? 1 : -1;
+    g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; g.computeBoundingSphere(); g.computeBoundingBox();
+    for (let k = 0, i = nv * 3; k < 2; k++) { const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const end = i + d.eye[k] * 3; i < end; i += 3) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], P[i + c]); hi[c] = Math.max(hi[c], P[i + c]); } const R = (hi[0] - lo[0]) / 2; eyes[k].scale.setScalar(R); eyes[k].position.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, hi[2] - R * 1.06); }
+    dirty = true;
+  };
+  me.update(); return me;
+}
+const models = {}; let model, wanted;
+async function use(k) {
+  wanted = k; document.querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === k));
+  if (!models[k]) card.replaceChildren(el('p', 'Đang tải mô hình…'));
+  try { models[k] ??= await (k === 'mri' ? buildMRI() : buildParam(k)); } catch (e) { console.error(e); if (wanted === k) card.replaceChildren(el('p', 'Không tải được mô hình. Anh chị kiểm tra mạng rồi chọn lại.')); return; }
+  if (wanted !== k) return; const first = !model;
+  if (model) layers.skin.remove(model.group); model = models[k]; kind = k; ({ mesh: body, reg: faceReg, side: faceSide, names, height: H } = model); layers.skin.add(model.group);
+  if (!body.geometry.attributes.color) body.geometry.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(faceReg.length * 9), 3, true));
+  $('shape').hidden = k === 'mri'; if (k === 'mri') $('panel').hidden = true; else syncPanel();
+  picked = null; paintBody(); view('front', first); if (first) buildList(); if (ask) next(); else idle();
 }
 const MID = new Set(['nasalis', 'oralis', 'mentalis', 'frontalis', 'occipitalis', 'colli_ant', 'colli_post', 'presternalis', 'epigastrica', 'umbilicalis', 'hypogastrica', 'urogenitalis', 'vertebralis', 'sacralis', 'suprahyoidea']);
 function paintBody() {
@@ -69,11 +119,11 @@ function paintBody() {
   A.needsUpdate = true; dirty = true;
 }
 // ---- góc nhìn
-const VIEWS = { front: [0, .83, 0, 1], back: [0, .83, 0, -1], left: [0, .83, 1, 0], right: [0, .83, -1, 0], head: [0, 1.5, .25, 1] };
+const VIEWS = { front: [0, 1], back: [0, -1], left: [1, 0], right: [-1, 0], head: [.25, 1] };
 let fly = null;
 function frame(t, dir, dist, now) { const to = { t, p: t.clone().addScaledVector(dir.normalize(), dist) }; if (now || matchMedia('(prefers-reduced-motion:reduce)').matches) { orbit.target.copy(to.t); camera.position.copy(to.p); orbit.update(); dirty = true; } else fly = { ...to, k: 0, t0: orbit.target.clone(), p0: camera.position.clone() }; }
-function view(n, now) { const [x, y, dx, dz] = VIEWS[n], tall = n === 'head' ? .42 : 1.75, h = 2 * Math.tan(camera.fov * Math.PI / 360), free = .66, wide = n === 'head' ? .3 : .78;
-  const dist = Math.min(5.6, Math.max(tall / h / free, wide / h / camera.aspect)); frame(new THREE.Vector3(x, y - dist * h * .07, 0), new THREE.Vector3(dx, .04, dz), dist, now); }
+function view(n, now) { const [dx, dz] = VIEWS[n], y = n === 'head' ? H - .155 : H / 2, tall = n === 'head' ? .42 : H + .1, h = 2 * Math.tan(camera.fov * Math.PI / 360), free = .66, wide = n === 'head' ? .3 : .86;
+  const dist = Math.min(5.6, Math.max(tall / h / free, wide / h / camera.aspect)); frame(new THREE.Vector3(0, y - dist * h * .07, 0), new THREE.Vector3(dx, .04, dz), dist, now); }
 document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => view(b.dataset.v));
 function focus(i, side) { // bay tới một vùng
   const P = body.geometry.attributes.position.array, N = body.geometry.attributes.normal.array, b = new THREE.Box3(), n = new THREE.Vector3(), v = new THREE.Vector3();
@@ -83,7 +133,7 @@ function focus(i, side) { // bay tới một vùng
 // ---- thẻ thông tin, câu hỏi
 const card = $('card'), el = (t, s, ...k) => { const e = document.createElement(t); if (s) e.textContent = s; e.append(...k); return e; };
 const sideName = s => s > 0 ? ' trái' : s < 0 ? ' phải' : '';
-const idle = () => card.replaceChildren(el('p', 'Chạm vào cơ thể để xem tên vùng. Kéo để xoay, chụm hai ngón để phóng to.'), el('p', 'Mô hình hiện tại là cơ thể của một người nam, không đại diện cho mọi vóc dáng.'));
+const idle = () => card.replaceChildren(el('p', 'Chạm vào cơ thể để xem tên vùng. Kéo để xoay, chụm hai ngón để phóng to.'), el('p', kind === 'mri' ? 'Đây là cơ thể của một người nam, dựng từ ảnh cộng hưởng từ, không đại diện cho mọi vóc dáng.' : 'Đây là hình minh họa chỉnh được, không phải số đo của một người thật.'));
 function select(i, side, ok) { const k = names[i]; picked = i == null ? null : { i, side: MID.has(k) ? 0 : side, ok }; paintBody(); }
 function show(i, side) {
   select(i, side); const r = REGIONS[names[i]], h = el('h2', r[0]); if (picked.side) h.append(el('small', ' bên' + sideName(side)));
@@ -99,7 +149,7 @@ function answer(i, side) {
   const b = el('button', 'Câu tiếp theo'); b.style.cssText = 'margin-top:10px;background:#0f4c5c;color:#fff'; b.onclick = () => { view('front'); next(); };
   card.replaceChildren(el('h2', ok ? 'Đúng rồi' : 'Vị trí đúng ở đây'), el('p', `${r[0]}. ${r[3]}`), b);
 }
-$('quiz').onclick = e => { const on = !ask; e.currentTarget.setAttribute('aria-pressed', on); score = [0, 0]; if (on) { showMap = false; $('map').setAttribute('aria-pressed', false); next(); } else { ask = null; select(null); idle(); } };
+$('quiz').onclick = e => { closePanel(); const on = !ask; e.currentTarget.setAttribute('aria-pressed', on); score = [0, 0]; if (on) { showMap = false; $('map').setAttribute('aria-pressed', false); next(); } else { ask = null; select(null); idle(); } };
 $('map').onclick = e => { showMap = !showMap; e.currentTarget.setAttribute('aria-pressed', showMap); paintBody(); };
 // ---- chạm
 let down = null; const ray = new THREE.Raycaster(), touches = new Set();
@@ -108,26 +158,38 @@ for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => touches
 canvas.addEventListener('pointerup', e => {
   if (!down || !body || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8 || performance.now() - down[2] > 600) return;
   ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
-  const h = ray.intersectObject(body)[0]; if (h) (ask ? answer : show)(faceReg[h.faceIndex], faceSide[h.faceIndex]); else if (!ask) { select(null); idle(); }
+  closePanel(); const h = ray.intersectObject(body)[0]; if (h) (ask ? answer : show)(faceReg[h.faceIndex], faceSide[h.faceIndex]); else if (!ask) { select(null); idle(); }
 });
 // ---- danh sách
 const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 function buildList() {
   const groups = {}; for (const [k, r] of Object.entries(REGIONS)) if (names.includes(k)) (groups[r[4]] ??= []).push([k, r]);
-  $('items').replaceChildren(...Object.entries(groups).map(([g, l]) => el('section', '', el('h3', g), ...l.map(([k, r]) => { const b = el('button', r[0], el('i', r[1])); b.dataset.s = plain(r.slice(0, 3).join(' ')); b.onclick = () => { $('list').close(); if (ask) $('quiz').click(); const i = names.indexOf(k); show(i, 1); focus(i, picked.side); }; return b; }))));
+  $('items').replaceChildren(...Object.entries(groups).map(([g, l]) => el('section', '', el('h3', g), ...l.map(([k, r]) => { const b = el('button', r[0], el('i', r[1])); b.dataset.s = plain(r.slice(0, 3).join(' ')); b.onclick = () => { $('list').close(); closePanel(); if (ask) $('quiz').click(); const i = names.indexOf(k); show(i, 1); focus(i, picked.side); }; return b; }))));
 }
 $('q').oninput = e => { const q = plain(e.target.value.trim()); for (const s of $('items').children) { let any = false; for (const b of s.querySelectorAll('button')) { b.hidden = !b.dataset.s.includes(q); b.style.display = b.hidden ? 'none' : ''; any ||= !b.hidden; } s.hidden = !any; } };
 $('find').onclick = () => $('list').showModal(); $('about').onclick = () => $('info').showModal();
 // ---- vẽ, chỉ khi có thay đổi
 function size() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); dirty = true; }
 addEventListener('resize', size); size(); orbit.addEventListener('change', () => dirty = true);
-const box3 = new THREE.Box3(new THREE.Vector3(-.5, .02, -.4), new THREE.Vector3(.5, 1.7, .4)); let last = 0;
+const box3 = new THREE.Box3(new THREE.Vector3(-.5, .02, -.4), new THREE.Vector3(.5, 2.05, .4)); let last = 0;
 renderer.setAnimationLoop(t => {
   const dt = Math.min(.05, (t - last) / 1000); last = t;
   if (fly) { fly.k = Math.min(1, fly.k + dt / .7); const e = 1 - (1 - fly.k) ** 3; orbit.target.lerpVectors(fly.t0, fly.t, e); camera.position.lerpVectors(fly.p0, fly.p, e);
     const r = fly.p0.distanceTo(fly.t0) * (1 - e) + fly.p.distanceTo(fly.t) * e, o = camera.position.clone().sub(orbit.target); if (o.length() < .05) o.set(1, 0, 0); camera.position.copy(orbit.target).addScaledVector(o.normalize(), r); if (fly.k === 1) fly = null; }
   else box3.clampPoint(orbit.target, orbit.target);
-  orbit.update(); if (dirty) { dirty = false; renderer.render(scene, camera); }
+  orbit.update(); if (dirty) { dirty = false; for (const m of boardParts) m.visible = camera.position.z > -3.9; renderer.render(scene, camera); }
 });
 document.fonts?.ready.then(() => dirty = true);
-load().catch(e => { console.error(e); $('load').textContent = 'Không tải được mô hình. Anh chị kiểm tra mạng rồi mở lại trang.'; });
+// ---- vóc dáng
+const LEVEL = { weight: ['rất gầy', 'gầy', 'trung bình', 'nặng', 'rất nặng'], muscle: ['rất ít cơ', 'ít cơ', 'trung bình', 'nhiều cơ', 'rất nhiều cơ'] };
+function syncPanel() {
+  const s = model.shape, f = model.sex === 'female'; $('cm').min = f ? 140 : 150; $('cm').max = f ? 185 : 200; $('cm').value = s.cm; $('weight').value = s.weight; $('muscle').value = s.muscle; $('build').value = s.build; readout();
+}
+function readout() { const s = model.shape, k = v => Math.round(v * 2) + 2, m = model.height; $('cmv').textContent = s.cm + ' cm'; for (const n of ['weight', 'muscle']) $(n + 'v').textContent = LEVEL[n][k(s[n])]; $('est').textContent = `Ước chừng ${Math.round(model.kg)} kg, BMI ${(model.kg / m / m).toFixed(1).replace('.', ',')} (tính từ thể tích của hình).`; }
+let queued = false;
+for (const n of ['cm', 'weight', 'muscle', 'build']) $(n).oninput = e => { model.shape[n] = n === 'build' ? e.target.value : +e.target.value; if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; if (kind === 'mri') return; model.update(); H = model.height; readout(); }); } };
+$('shape').onclick = () => { const on = $('panel').hidden; $('panel').hidden = !on; card.hidden = on; $('shape').setAttribute('aria-pressed', on); if (on) view('front'); };
+$('reset').onclick = () => { Object.assign(model.shape, { cm: model.sex === 'female' ? 158 : 170, weight: 0, muscle: 0, build: 'mix' }); model.update(); H = model.height; syncPanel(); };
+const closePanel = () => { if (!$('panel').hidden) $('shape').click(); };
+document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { if (b.dataset.m === 'mri') { $('panel').hidden = true; card.hidden = false; $('shape').setAttribute('aria-pressed', false); } use(b.dataset.m); });
+use('female');
