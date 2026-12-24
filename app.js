@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { REGIONS } from './regions.js';
 import { createTalk, finishConnect } from './talk.js';
+import { createDrive } from './drive.js';
 import { MOVES, setPose, walk, breathe } from './motion.js';
 const $ = id => document.getElementById(id), canvas = $('c');
 let renderer;
@@ -253,7 +254,7 @@ let down = null; const ray = new THREE.Raycaster(), touches = new Set();
 canvas.addEventListener('pointerdown', e => { touches.add(e.pointerId); down = touches.size > 1 ? null : [e.clientX, e.clientY, performance.now()]; fly = null; });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => touches.delete(e.pointerId));
 canvas.addEventListener('pointerup', e => {
-  if (talk.on || !down || !body || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8 || performance.now() - down[2] > 600) return;
+  if (talk.on || drive.on || !down || !body || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8 || performance.now() - down[2] > 600) return;
   ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
   closePanel(); const h = hitFace(ray.ray); if (h >= 0) (ask ? answer : show)(faceReg[h], faceSide[h]); else if (!ask) { select(null); idle(); }
 });
@@ -269,12 +270,14 @@ $('find').onclick = () => $('list').showModal(); $('about').onclick = () => $('i
 function size() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); dirty = true; }
 addEventListener('resize', size); size(); orbit.addEventListener('change', () => dirty = true);
 const box3 = new THREE.Box3(new THREE.Vector3(-.5, .02, -.4), new THREE.Vector3(.5, 2.05, .4)); let last = 0;
+let slow = 0, ratio = Math.min(devicePixelRatio, 2); // máy yếu: hạ độ nét khi chuyển động để đỡ giật
 renderer.setAnimationLoop(t => {
+  if (last && dirty && t - last < 400) { slow += t - last > 30 ? 1 : -1; slow = Math.max(0, slow); if (slow > 45 && ratio > 1) { ratio = Math.max(1, ratio - .35); slow = 0; renderer.setPixelRatio(ratio); size(); } }
   const dt = Math.min(.05, (t - last) / 1000); last = t;
   if (fly) { fly.k = Math.min(1, fly.k + dt / .7); const e = 1 - (1 - fly.k) ** 3; orbit.target.lerpVectors(fly.t0, fly.t, e); camera.position.lerpVectors(fly.p0, fly.p, e);
     const r = fly.p0.distanceTo(fly.t0) * (1 - e) + fly.p.distanceTo(fly.t) * e, o = camera.position.clone().sub(orbit.target); if (o.length() < .05) o.set(1, 0, 0); camera.position.copy(orbit.target).addScaledVector(o.normalize(), r); if (fly.k === 1) fly = null; }
-  else if (!talk.on) box3.clampPoint(orbit.target, orbit.target);
-  if (talk.on) { talk.tick(dt, t / 1000); dirty = true; } else if (move && kind !== 'mri') animate(dt);
+  else if (!talk.on && !drive.on) box3.clampPoint(orbit.target, orbit.target);
+  if (talk.on) { talk.tick(dt, t / 1000); dirty = true; } else if (drive.on) { drive.tick(dt, t / 1000); dirty = true; } else if (move && kind !== 'mri') animate(dt);
   orbit.update(); if (dirty) { dirty = false; for (const m of boardParts) m.visible = camera.position.z > -3.9;
     { const c = camera.position, o = orbit.target, dx = o.x - c.x, dz = o.z - c.z, l = dx * dx + dz * dz || 1; for (const t of tables) { const k = Math.min(1, Math.max(0, ((t.x - c.x) * dx + (t.z - c.z) * dz) / l)); t.set.visible = Math.hypot(c.x + dx * k - t.x, c.z + dz * k - t.z) > .95; } } // bàn che tầm nhìn thì ẩn đi
     renderer.render(scene, camera); }
@@ -315,5 +318,11 @@ const talk = createTalk({ $, el, scene, camera, frame, load, paint: paintOne,
   onOpen() { closePanel(); if (ask) $('quiz').click(); if (move) rest(); model?.group.removeFromParent(); for (const m of stage) m.visible = false; document.body.classList.add('talking'); $('talkBox').hidden = false; },
   onClose() { for (const m of stage) m.visible = true; document.body.classList.remove('talking'); $('talkBox').hidden = true; use('female'); } });
 $('talk').onclick = () => talk.open().catch(e => { console.error(e); $('talkState').textContent = 'Không tải được hai nhân vật. Anh chị kiểm tra mạng rồi thử lại.'; }); $('talkClose').onclick = () => talk.close();
+// ---- điều khiển nhân vật
+const blocks = [[3.76, -1.5, .26, 1.54]]; for (const { x, z } of tables) blocks.push([x, z, .6, .3], [x + .25, z + .55, .17, .17]);
+const drive = createDrive({ $, el, scene, camera, orbit, sun, blocks, load, attach(m) { paintOne(m); models[m.sex] = m; syncHair(); return m; },
+  onOpen() { fly = null; closePanel(); if (ask) $('quiz').click(); if (move) rest(); model?.group.removeFromParent(); for (const m of stage) m.visible = false; document.body.classList.add('driving'); $('drive').hidden = false; orbit.enablePan = false; orbit.zoomToCursor = false; },
+  onClose(k) { for (const m of stage) m.visible = true; document.body.classList.remove('driving'); $('drive').hidden = true; orbit.enablePan = true; orbit.zoomToCursor = true; use(k); } });
+$('go').onclick = () => drive.open(kind === 'male' ? 'male' : 'female').catch(e => { console.error(e); drive.close(); }); $('driveClose').onclick = () => drive.close();
 if (new URLSearchParams(location.search).has('code')) finishConnect().catch(e => console.error(e)).then(() => $('talk').click()); else use('female');
-if (location.hash === '#test') Object.assign(window, { T: { start, setPose, view, camera, orbit, talk, get model() { return model; }, still(k, u) { start(k); fly = null; playing = false; if (MOVES[k][3]) angle = u * MOVES[k][3]; else moveT = u; dirty = true; } } });
+if (location.hash === '#test') Object.assign(window, { T: { start, setPose, view, camera, orbit, talk, drive, get model() { return model; }, still(k, u) { start(k); fly = null; playing = false; if (MOVES[k][3]) angle = u * MOVES[k][3]; else moveT = u; dirty = true; } } });

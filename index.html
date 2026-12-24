@@ -10,7 +10,10 @@
 <canvas id="c" aria-label="Mô hình cơ thể người 3D, kéo để xoay"></canvas>
 <header><h1>Phòng học giải phẫu</h1><button id="about">Nguồn</button></header>
 <nav id="views" aria-label="Góc nhìn"><button data-v="front">Trước</button><button data-v="back">Sau</button><button data-v="left">Trái</button><button data-v="right">Phải</button><button data-v="head">Đầu</button></nav>
-<div id="who" role="group" aria-label="Chọn cơ thể"><button data-m="female" aria-pressed="true">Nữ</button><button data-m="male" aria-pressed="false">Nam</button><button data-m="mri" aria-pressed="false">Nam (MRI)</button><button id="shape" aria-pressed="false">Vóc dáng</button><button id="move" aria-pressed="false">Cử động</button><button id="talk">Trò chuyện</button><button id="stop" hidden>Dừng</button></div>
+<div id="who" role="group" aria-label="Chọn cơ thể"><button data-m="female" aria-pressed="true">Nữ</button><button data-m="male" aria-pressed="false">Nam</button><button data-m="mri" aria-pressed="false">Nam (MRI)</button><button id="shape" aria-pressed="false">Vóc dáng</button><button id="move" aria-pressed="false">Cử động</button><button id="go">Điều khiển</button><button id="talk">Trò chuyện</button><button id="stop" hidden>Dừng</button></div>
+<section id="drive" hidden aria-label="Điều khiển nhân vật"><div id="driveTop"><button id="driveClose">Về chế độ học</button><button id="driveSwap">Đổi sang nam</button></div>
+<div id="pad" aria-label="Cần điều khiển, kéo để đi"><div id="knob"></div></div><div id="acts"></div><button id="driveStop">Dừng</button>
+<p id="driveHint">Máy tính: phím mũi tên hoặc WASD để đi, phím 1 đến 4 cho động tác, kéo chuột để xoay góc nhìn.</p></section>
 <div id="bubble" hidden aria-live="polite"></div>
 <section id="talkBox" class="sheet" hidden aria-label="Hai nhân vật trò chuyện">
 <div id="talkLog"></div><p id="talkState"></p>
@@ -39,6 +42,7 @@
 <h3>Nam và Nữ chỉnh được</h3><p>Hình của <a href="https://github.com/makehumancommunity/makehuman">MakeHuman</a>, giấy phép CC0, đã đưa về tư thế giải phẫu và chỉnh màu. Da, tóc, lông mày, lông mi và mắt cũng do họa sĩ của MakeHuman làm. Gương mặt là gương mặt chung, không theo một người nào. Đây là hình do họa sĩ dựng. Ba mẫu châu Á, châu Âu, châu Phi cũng là mẫu của họa sĩ, không phải số đo trung bình của các nhóm người. Trong mỗi nhóm, người với người khác nhau rất nhiều. Hình này không thể hiện cơ quan sinh dục ngoài.</p>
 <h3>Đồ thể thao</h3><p>Các hình luôn mặc đồ thể thao. Bề mặt dưới vải đã được làm trơn và nới ra. Các vùng bị che vẫn có tên trong danh sách.</p>
 <h3>Cử động</h3><p>Khung xương lấy từ MakeHuman. Góc khớp do trang tự tính để minh họa, không phải số đo của người thật. Tầm vận động ghi theo các giá trị thường dùng trong lâm sàng, cần giảng viên duyệt.</p>
+<h3>Điều khiển</h3><p>Kéo cần tròn để nhân vật đi, đẩy nhẹ thì đi chậm. Kéo ngón khác trên màn hình để xoay góc nhìn. Nhân vật dừng lại khi chạm tường, bàn, ghế, tủ.</p>
 <h3>Trò chuyện</h3><p>Lời thoại của Mai và Minh do Claude nghĩ ra ngay lúc đó, dùng hạn mức Claude của người xem, tối đa 8 lượt mỗi lần bấm. Hai bạn chỉ được dùng dữ liệu vùng trong trang, nhưng AI vẫn có thể nói sai. Trên website GitHub, lời thoại do một mô hình miễn phí của <a href="https://openrouter.ai/docs/api_reference/limits">OpenRouter</a> nghĩ ra, tối đa 50 lượt bấm mỗi ngày, sau khi người xem tự kết nối. Bản lời soạn sẵn luôn được ghi rõ là soạn sẵn.</p>
 <h3>Tên vùng</h3><p>Ranh giới vùng là gần đúng. Ở hình MRI, ranh giới tính từ mốc xương và cơ trong cùng bộ dữ liệu, rồi chuyển sang hai hình chỉnh được. Tên Latinh theo Terminologia Anatomica 2. Ghi chú cần giảng viên duyệt trước khi dùng để dạy. Không dùng để chẩn đoán.</p></dialog>
 <script>addEventListener('error',e=>{const p=document.getElementById('load');if(p)p.textContent='Trang chưa mở được. Anh chị kiểm tra mạng rồi tải lại. '+(e.message||'Có một tệp không tải được.')},true)</script>
