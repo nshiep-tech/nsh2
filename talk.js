@@ -61,7 +61,7 @@ Dữ liệu vùng (mã: tên, ghi chú):\n${FACTS}`; };
     a.talking = 0; };
   const WHY = { not_granted: 'Chưa được phép dùng Claude nên hai bạn chưa tự nghĩ được.', rate_limited: 'Đã chạm giới hạn dùng Claude. Anh chị chờ một lúc rồi thử lại.', session_expired: 'Cần đăng nhập lại Claude rồi thử lại.', refused: 'Claude không trả lời chủ đề này. Anh chị thử chủ đề khác.' };
   async function run(scripted) {
-    ctl = new AbortController(); const { signal } = ctl, topic = $('topic').value.trim().slice(0, 200); $('talkGo').textContent = 'Dừng'; $('talkScript').hidden = true; said = 0;
+    ctl = new AbortController(); const { signal } = ctl, topic = $('topic').value.trim().slice(0, 200); $('talkGo').textContent = 'Dừng'; $('talkScript').hidden = true; $('talkBox').classList.add('running'); said = 0;
     try {
       if (!log.length) { status('Hai bạn đang bước vào…'); actors.female.do('wave'); await Promise.all(Object.values(actors).map(a => a.to([a.spot]))); }
       if (scripted) { status('Lời thoại soạn sẵn, không phải AI'); log = []; for (const l of SCRIPT) await speak({ ...l }, signal); }
@@ -70,7 +70,7 @@ Dữ liệu vùng (mã: tên, ghi chú):\n${FACTS}`; };
         for (let i = 0; i < TURNS; i++) { actors[who].do('think'); const l = await next; status(`Claude đang nghĩ lời thoại. Lượt ${i + 1} trên ${TURNS}`); const other = who === 'female' ? 'male' : 'female', talk = speak(l, signal); if (i < TURNS - 1) { next = think(other, topic, TURNS - i - 1, signal); next.catch(() => {}); } await talk; bubble.hidden = true; who = other; }
         status('Hết ' + TURNS + ' lượt. Bấm "Nói tiếp" nếu muốn nghe thêm.'); }
     } catch (e) { if (e?.code !== 'cancelled') { console.error(e?.code, e?.message); status(WHY[e?.code] ?? 'Hai bạn bị ngắt lời. Anh chị thử bấm lại.', true); $('talkScript').hidden = false; } else status('Đã dừng.'); }
-    finally { ctl = null; bubble.hidden = true; for (const a of Object.values(actors)) { a.talking = 0; } $('talkGo').textContent = log.length ? 'Nói tiếp' : 'Bắt đầu'; }
+    finally { ctl = null; $('talkBox').classList.remove('running'); bubble.hidden = true; for (const a of Object.values(actors)) { a.talking = 0; } $('talkGo').textContent = log.length ? 'Nói tiếp' : 'Bắt đầu'; }
   }
   const stop = () => { ctl?.abort(); voice?.stop?.(); };
   $('talkGo').onclick = () => ctl ? stop() : run(false); $('talkScript').onclick = () => run(true);
