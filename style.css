@@ -32,3 +32,4 @@ input{font:16px "Be Vietnam Pro",sans-serif;width:100%;height:46px;margin:12px 0
 #bubble:after{content:"";position:absolute;top:100%;left:var(--tip,50%);margin-left:-8px;border:8px solid transparent;border-top-color:#fff;border-bottom:0}
 #talkLog{max-height:16vh;overflow:auto;font-size:15px}#talkLog p{margin:4px 0}#talkState.warn{color:var(--hot);font-weight:600}#topic{margin:8px 0 0}#voiceRow{align-items:center;margin-top:8px}#voice{width:24px;height:24px;margin:0;accent-color:var(--deep)}#talkGo{background:var(--deep)!important;color:#fff}
 .running :is(#topic,#voiceRow,#keyRow){display:none}
+#keyRow{margin-top:8px}#keyRow button{width:100%;background:#e6f2f3}

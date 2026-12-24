@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { REGIONS } from './regions.js';
-import { createTalk } from './talk.js';
+import { createTalk, finishConnect } from './talk.js';
 import { MOVES, setPose, walk, breathe } from './motion.js';
 const $ = id => document.getElementById(id), canvas = $('c');
 let renderer;
@@ -246,5 +246,5 @@ const talk = createTalk({ $, el, scene, camera, frame, load, paint: paintOne,
   onOpen() { closePanel(); if (ask) $('quiz').click(); if (move) rest(); model?.group.removeFromParent(); for (const m of stage) m.visible = false; document.body.classList.add('talking'); $('talkBox').hidden = false; },
   onClose() { for (const m of stage) m.visible = true; document.body.classList.remove('talking'); $('talkBox').hidden = true; use('female'); } });
 $('talk').onclick = () => talk.open().catch(e => { console.error(e); $('talkState').textContent = 'Không tải được hai nhân vật. Anh chị kiểm tra mạng rồi thử lại.'; }); $('talkClose').onclick = () => talk.close();
-use('female');
+if (new URLSearchParams(location.search).has('code')) finishConnect().catch(e => console.error(e)).then(() => $('talk').click()); else use('female');
 if (location.hash === '#test') Object.assign(window, { T: { start, setPose, view, camera, orbit, talk, get model() { return model; }, still(k, u) { start(k); fly = null; playing = false; if (MOVES[k][3]) angle = u * MOVES[k][3]; else moveT = u; dirty = true; } } });
